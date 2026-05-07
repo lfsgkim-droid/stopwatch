@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>스톱워치</title>
+<style>
+  :root {
+    --bg: #e0e5ec;
+    --text: #4a5568;
+    --text-light: #8a94a6;
+    --shadow-dark: #a3b1c6;
+    --shadow-light: #ffffff;
+    --accent-green: #4ade80;
+    --accent-red: #f87171;
+    --accent-blue: #60a5fa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: var(--text);
+    padding: 20px;
+  }
+  .card {
+    background: var(--bg);
+    border-radius: 30px;
+    padding: 40px 45px;
+    box-shadow:
+      12px 12px 24px var(--shadow-dark),
+      -12px -12px 24px var(--shadow-light);
+    text-align: center;
+    min-width: 380px;
+  }
+  h1 {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-light);
+    letter-spacing: 6px;
+    margin-bottom: 30px;
+  }
+  .display-wrap {
+    background: var(--bg);
+    border-radius: 25px;
+    padding: 30px 20px;
+    margin-bottom: 35px;
+    box-shadow:
+      inset 6px 6px 12px var(--shadow-dark),
+      inset -6px -6px 12px var(--shadow-light);
+  }
+  .display {
+    font-size: 56px;
+    font-weight: 300;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 2px;
+    color: var(--text);
+  }
+  .display .ms {
+    font-size: 32px;
+    color: var(--text-light);
+  }
+  .buttons {
+    display: flex;
+    gap: 18px;
+    justify-content: center;
+    margin-bottom: 25px;
+  }
+  button {
+    width: 70px;
+    height: 70px;
+    border: none;
+    border-radius: 50%;
+    background: var(--bg);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    box-shadow:
+      6px 6px 12px var(--shadow-dark),
+      -6px -6px 12px var(--shadow-light);
+    transition: all 0.15s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  button:hover:not(:disabled) {
+    color: var(--text);
+  }
+  button:active:not(:disabled) {
+    box-shadow:
+      inset 4px 4px 8px var(--shadow-dark),
+      inset -4px -4px 8px var(--shadow-light);
+  }
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    color: var(--text-light);
+  }
+  button.active-pressed {
+    box-shadow:
+      inset 4px 4px 8px var(--shadow-dark),
+      inset -4px -4px 8px var(--shadow-light);
+  }
+  #startBtn { color: var(--accent-green); }
+  #startBtn.running { color: var(--accent-red); }
+  #lapBtn { color: var(--accent-blue); }
+  #resetBtn { color: var(--text-light); }
+
+  .laps {
+    max-height: 180px;
+    overflow-y: auto;
+    text-align: left;
+    margin-top: 10px;
+    background: var(--bg);
+    border-radius: 18px;
+    padding: 5px;
+    box-shadow:
+      inset 4px 4px 8px var(--shadow-dark),
+      inset -4px -4px 8px var(--shadow-light);
+  }
+  .laps:empty { display: none; }
+  .laps::-webkit-scrollbar { width: 6px; }
+  .laps::-webkit-scrollbar-thumb {
+    background: var(--shadow-dark);
+    border-radius: 3px;
+    opacity: 0.5;
+  }
+  .lap-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 10px 18px;
+    font-variant-numeric: tabular-nums;
+    font-size: 14px;
+    color: var(--text);
+  }
+  .lap-item + .lap-item {
+    border-top: 1px solid rgba(163, 177, 198, 0.2);
+  }
+  .lap-num {
+    color: var(--text-light);
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>STOPWATCH</h1>
+    <div class="display-wrap">
+      <div class="display">
+        <span id="time">00:00:00</span><span class="ms" id="ms">.00</span>
+      </div>
+    </div>
+    <div class="buttons">
+      <button id="startBtn">시작</button>
+      <button id="lapBtn" disabled>랩</button>
+      <button id="resetBtn" disabled>리셋</button>
+    </div>
+    <div class="laps" id="laps"></div>
+  </div>
+
+<script>
+  let startTime = 0;
+  let elapsed = 0;
+  let timerId = null;
+  let lapCount = 0;
+
+  const timeEl = document.getElementById('time');
+  const msEl = document.getElementById('ms');
+  const startBtn = document.getElementById('startBtn');
+  const lapBtn = document.getElementById('lapBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const lapsEl = document.getElementById('laps');
+
+  function format(ms) {
+    const h = String(Math.floor(ms / 3600000)).padStart(2, '0');
+    const m = String(Math.floor((ms % 3600000) / 60000)).padStart(2, '0');
+    const s = String(Math.floor((ms % 60000) / 1000)).padStart(2, '0');
+    const cs = String(Math.floor((ms % 1000) / 10)).padStart(2, '0');
+    return { main: `${h}:${m}:${s}`, ms: `.${cs}` };
+  }
+
+  function render() {
+    const ms = elapsed + (timerId ? Date.now() - startTime : 0);
+    const f = format(ms);
+    timeEl.textContent = f.main;
+    msEl.textContent = f.ms;
+  }
+
+  function start() {
+    startTime = Date.now();
+    timerId = setInterval(render, 10);
+    startBtn.textContent = '정지';
+    startBtn.classList.add('running');
+    lapBtn.disabled = false;
+    resetBtn.disabled = false;
+  }
+
+  function stop() {
+    elapsed += Date.now() - startTime;
+    clearInterval(timerId);
+    timerId = null;
+    startBtn.textContent = '시작';
+    startBtn.classList.remove('running');
+  }
+
+  function reset() {
+    clearInterval(timerId);
+    timerId = null;
+    elapsed = 0;
+    lapCount = 0;
+    lapsEl.innerHTML = '';
+    startBtn.textContent = '시작';
+    startBtn.classList.remove('running');
+    lapBtn.disabled = true;
+    resetBtn.disabled = true;
+    render();
+  }
+
+  function lap() {
+    const ms = elapsed + (timerId ? Date.now() - startTime : 0);
+    const f = format(ms);
+    lapCount++;
+    const item = document.createElement('div');
+    item.className = 'lap-item';
+    item.innerHTML = `<span class="lap-num">랩 ${lapCount}</span><span>${f.main}${f.ms}</span>`;
+    lapsEl.prepend(item);
+  }
+
+  startBtn.addEventListener('click', () => timerId ? stop() : start());
+  lapBtn.addEventListener('click', lap);
+  resetBtn.addEventListener('click', reset);
+
+  render();
+</script>
+</body>
+</html>
